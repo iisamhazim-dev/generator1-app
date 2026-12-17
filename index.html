@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>إدارة مولدات الكهرباء</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Tahoma, Arial, sans-serif; background: #f2f4f7; color: #222; font-size: 16px; }
+.hidden { display: none !important; }
+header { background: #1f3a5f; color: #fff; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 5; }
+header h1 { font-size: 17px; margin: 0; }
+header small { opacity: .85; }
+nav { display: flex; background: #fff; border-bottom: 1px solid #ddd; position: sticky; top: 56px; z-index: 4; }
+nav button { flex: 1; padding: 12px; border: none; background: none; font-size: 15px; cursor: pointer; border-bottom: 3px solid transparent; }
+nav button.active { border-bottom-color: #1f3a5f; font-weight: bold; color: #1f3a5f; }
+main { padding: 12px; max-width: 700px; margin: auto; }
+button { font-family: inherit; cursor: pointer; border: 1px solid #ccc; background: #fff; border-radius: 8px; padding: 9px 12px; font-size: 15px; margin: 3px; }
+button.primary { background: #1f3a5f; color: #fff; border-color: #1f3a5f; }
+button.danger { background: #c0392b; color: #fff; border-color: #c0392b; }
+button.ok { background: #27ae60; color: #fff; border-color: #27ae60; }
+input, select, textarea { width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #bbb; border-radius: 8px; font-size: 16px; font-family: inherit; background: #fff; }
+input[readonly] { background: #eef2f6; }
+label { display: block; margin: 10px 0 6px; font-size: 14px; color: #444; }
+.card { background: #fff; border-radius: 10px; padding: 12px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); cursor: pointer; }
+.card small { color: #666; }
+.tag { font-size: 12px; background: #dde6f0; padding: 2px 8px; border-radius: 10px; margin-right: 6px; }
+.tag.gold { background: #f5d76e; }
+.red { color: #c0392b; font-weight: bold; }
+.muted { color: #888; text-align: center; }
+.box { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.box h3 { margin: 0 0 10px; font-size: 16px; color: #1f3a5f; }
+.row { display: flex; justify-content: space-between; border-bottom: 1px dashed #eee; padding: 6px 0; gap: 10px; }
+.row span:first-child { color: #666; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+td, th { border: 1px solid #ddd; padding: 6px; text-align: center; }
+ul { padding-right: 18px; margin: 4px 0; }
+.login { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(#1f3a5f, #4a7ab8); }
+.login .box { width: 90%; max-width: 360px; text-align: center; }
+.err { color: #c0392b; min-height: 20px; font-size: 14px; }
+.calc { background: #eef6ff; border-radius: 8px; padding: 8px 10px; margin-top: 10px; font-size: 15px; }
+.calc div { display: flex; justify-content: space-between; padding: 3px 0; }
+#modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 20px 12px; z-index: 10; }
+#modal .panel { background: #fff; border-radius: 12px; padding: 16px; width: 100%; max-width: 480px; }
+#modal h2 { margin: 0 0 8px; font-size: 18px; color: #1f3a5f; }
+.actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+#printArea { display: none; }
+.inv { font-size: 14px; }
+.inv h2 { text-align: center; margin: 0; }
+.inv h3 { text-align: center; color: #555; }
+.inv td { text-align: right; }
+.inv td.c { text-align: center; }
+@media print {
+  body * { visibility: hidden; }
+  #printArea, #printArea * { visibility: visible; }
+  #printArea { display: block; position: absolute; left: 0; top: 0; width: 100%; padding: 20px; }
+}
+</style>
+</head>
+<body>
+
+<!-- شاشة الدخول -->
+<div id="login" class="login">
+  <div class="box">
+    <h2 style="color:#1f3a5f">تسجيل الدخول</h2>
+    <input id="lu" placeholder="اسم المستخدم" autocomplete="username">
+    <div style="height:8px"></div>
+    <input id="lp" type="password" placeholder="كلمة السر" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
+    <p class="err" id="loginErr"></p>
+    <button class="primary" onclick="doLogin()" style="width:100%">دخول</button>
+  </div>
+</div>
+
+<!-- التطبيق -->
+<div id="app" class="hidden">
+  <header>
+    <div>
+      <h1 id="companyTitle">إدارة مولدات الكهرباء</h1>
+      <small id="whoami"></small>
+    </div>
+    <div>
+      <button onclick="openPasswordModal()" style="margin:0;background:transparent;color:#fff;border-color:#fff">🔑 كلمة السر</button>
+      <button onclick="auth.signOut()" style="margin:0;background:transparent;color:#fff;border-color:#fff">خروج</button>
+    </div>
+  </header>
+  <nav>
+    <button id="tab-list" class="active" onclick="showTab('list')">المشتركون</button>
+    <button id="tab-dash" onclick="showTab('dash')">الداشبورد</button>
+    <button id="tab-debts" onclick="showTab('debts')">الديون</button>
+    <button id="tab-settings" class="hidden" onclick="showTab('settings')">الإعدادات</button>
+  </nav>
+
+  <main>
+    <!-- قائمة المشتركين -->
+    <div id="listView">
+      <div style="display:flex;gap:8px;margin-bottom:8px">
+        <input id="search" placeholder="بحث بالاسم أو الموبايل أو العنوان" oninput="renderList()">
+        <button class="primary" onclick="addSub()" style="white-space:nowrap">+ مشترك</button>
+      </div>
+      <div id="adminFilter" class="hidden" style="margin-bottom:8px">
+        <select id="ownerFilter" onchange="renderList()"><option value="all">عرض: كل المشتركين</option></select>
+      </div>
+      <div class="toolbar">
+        <button onclick="exportSubscribers()">📊 تصدير جدول المشتركين والديون (CSV)</button>
+        <button onclick="exportInstallments()">🧾 تصدير سجل الدفعات (CSV)</button>
+      </div>
+      <p class="muted">عدد المشتركين: <b id="count">0</b></p>
+      <div id="subsList"></div>
+    </div>
+
+    <div id="detailView" class="hidden"></div>
+    <div id="debtsView" class="hidden"></div>
+    <div id="dashView" class="hidden">
+      <div class="box">
+        <label>اختر الشهر<input type="month" id="dashMonth" onchange="renderDashboard()"></label>
+      </div>
+      <div id="dashBody"></div>
+    </div>
+
+    <!-- الإعدادات (للأدمن فقط) -->
+    <div id="settingsView" class="hidden">
+      <div class="box">
+        <h3>إعدادات عامة</h3>
+        <label>اسم الشركة / المولدة<input id="s_company"></label>
+        <label>سعر الأمبير - الخدمة الذهبية<input id="s_gold" type="number"></label>
+        <label>سعر الأمبير - الخدمة العادية<input id="s_normal" type="number"></label>
+        <button class="ok" onclick="saveSettings()">حفظ الإعدادات</button>
+      </div>
+      <div class="box">
+        <h3>المستخدمون والصلاحيات</h3>
+        <div id="usersList"></div>
+      </div>
+      <div class="box">
+        <h3>إضافة مستخدم جديد</h3>
+        <label>الاسم<input id="nu_name"></label>
+        <label>اسم الدخول (مثال: user1)<input id="nu_user" placeholder="user1" style="direction:ltr;text-align:left"></label>
+        <p class="muted" style="font-size:13px;color:#c0392b">⚠ الرجاء ادخال اسم الدخول باللغة الإنكليزية</p>
+        <label>كلمة السر (6 أحرف على الأقل)<input id="nu_pw" type="password"></label>
+        <label>الصلاحية
+          <select id="nu_role">
+            <option value="admin">أدمن (يشرف على الجميع)</option>
+            <option value="captain1">كابتن 1</option>
+            <option value="captain2">كابتن 2</option>
+            <option value="captain3">كابتن 3</option>
+          </select>
+        </label>
+        <button class="primary" onclick="addUser()" style="margin-top:10px">إنشاء المستخدم</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="modal" class="hidden">
+  <div class="panel">
+    <h2 id="mTitle"></h2>
+    <div id="mBody"></div>
+    <div class="actions" id="mBtns"></div>
+  </div>
+</div>
+
+<div id="printArea"></div>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<script>
+// ===== إعداد Firebase: ضع هنا بيانات مشروعك من Firebase Console =====
+const firebaseConfig = {
+  apiKey: "PASTE_API_KEY",
+  authDomain: "PASTE_PROJECT.firebaseapp.com",
+  projectId: "PASTE_PROJECT_ID",
+  storageBucket: "PASTE_PROJECT.appspot.com",
+  messagingSenderId: "PASTE_SENDER_ID",
+  appId: "PASTE_APP_ID"
+};
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const fs = firebase.firestore();
+fs.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+
+// ===== ثوابت وحالة =====
+const DOMAIN = '@gen-app.com';   // اسم المستخدم يتحول إلى بريد داخلي مثل admin@gen-app.com
+const ROLES = { admin: 'أدمن', captain1: 'كابتن 1', captain2: 'كابتن 2', captain3: 'كابتن 3' };
+const KIND_SUB = 'دفعة اشتراك';
+const KIND_DEBT = 'قسط دين';
+const DEFAULT_SETTINGS = { company: 'مولدة الكهرباء', goldRate: 0, normalRate: 0 };
+
+let me = null, settings = { ...DEFAULT_SETTINGS }, subs = [], users = [];
+let view = 'list', currentId = null, unsubs = [];
+
+// ===== أدوات عامة =====
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt = n => Number(n || 0).toLocaleString('en-US');
+const find = id => subs.find(s => s.id === id);
+const nowISO = () => new Date().toISOString();
+const kindOf = p => p.kind || KIND_SUB;
+const rateFor = type => Number(type === 'ذهبي' ? settings.goldRate : settings.normalRate) || 0;
+const requiredFor = (type, amps) => Math.round((Number(amps) || 0) * rateFor(type));
+
+// التاريخ المحلي اليوم بصيغة يوم/شهر/سنة
+function todayDMY() { const d = new Date(); return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`; }
+// YYYY-MM-DD -> DD/MM/YYYY
+function formatDateDMY(iso) {
+  if (!iso) return '-';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso);
+}
+// الوقت المحفوظ (ISO) -> DD/MM/YYYY HH:mm
+function fmtDT(iso) {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+// إدخال يوم/شهر/سنة -> YYYY-MM-DD أو null
+function parseDMY(str) {
+  const m = /^\s*(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})\s*$/.exec(str || '');
+  if (!m) return null;
+  const d = +m[1], mo = +m[2], y = +m[3];
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+  return `${y}-${pad(mo)}-${pad(d)}`;
+}
+function readDate(id) {
+  const v = $(id).value.trim();
+  if (!v) return new Date().toISOString().slice(0, 10);
+  const iso = parseDMY(v);
+  if (!iso) alert('التاريخ غير صحيح. الصيغة: يوم/شهر/سنة (مثال 05/03/2026)');
+  return iso;
+}
+function dateField(id, label, value) {
+  return `<label>${label}<input id="${id}" inputmode="numeric" placeholder="يوم/شهر/سنة" value="${esc(value)}"></label>`;
+}
+
+// ===== مودال =====
+function openModal(title, body, buttons) {
+  $('mTitle').textContent = title;
+  $('mBody').innerHTML = body;
+  $('mBtns').innerHTML = '';
+  buttons.forEach(b => {
+    const el = document.createElement('button');
+    el.textContent = b.text;
+    if (b.cls) el.className = b.cls;
+    el.onclick = b.fn;
+    $('mBtns').appendChild(el);
+  });
+  $('modal').classList.remove('hidden');
+}
+function closeModal() { $('modal').classList.add('hidden'); }
+const cancelBtn = { text: 'إلغاء', fn: closeModal };
+
+// ===== الدخول والصلاحيات =====
+async function doLogin() {
+  const u = $('lu').value.trim().toLowerCase(), p = $('lp').value;
+  if (!u || !p) return;
+  $('loginErr').textContent = '';
+  // البحث عن البريد الداخلي المرتبط باسم الدخول، وإن تعذّر ذلك نستخدم النمط القديم
+  let email = u + DOMAIN;
+  try {
+    const m = await fs.collection('usernames').doc(u).get();
+    if (m.exists && m.data().email) email = m.data().email;
+  } catch (e) {
+    // قواعد Firestore لم تُحدَّث بعد: نكمل بالنمط القديم
+  }
+  try {
+    await auth.signInWithEmailAndPassword(email, p);
+  } catch (e) {
+    $('loginErr').textContent = 'اسم المستخدم أو كلمة السر غير صحيحة';
+  }
+}
+auth.onAuthStateChanged(async user => {
+  if (!user) { showLogin(); return; }
+  const snap = await fs.collection('users').doc(user.uid).get();
+  if (!snap.exists) {
+    await auth.signOut();
+    $('loginErr').textContent = 'هذا الحساب غير مفعّل من الأدمن';
+    return;
+  }
+  me = { uid: user.uid, ...snap.data() };
+  startApp();
+});
+function showLogin() {
+  unsubs.forEach(f => f()); unsubs = [];
+  $('app').classList.add('hidden');
+  $('login').classList.remove('hidden');
+}
+function startApp() {
+  const isAdmin = me.role === 'admin';
+  $('login').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  $('tab-settings').classList.toggle('hidden', !isAdmin);
+  $('adminFilter').classList.toggle('hidden', !isAdmin);
+  $('whoami').textContent = `${me.name || me.username} · ${ROLES[me.role] || me.role}`;
+  unsubs.forEach(f => f()); unsubs = [];
+
+  // الإعدادات: تتحدث مباشرة على كل الأجهزة
+  unsubs.push(fs.collection('settings').doc('global').onSnapshot(d => {
+    settings = { ...DEFAULT_SETTINGS, ...(d.data() || {}) };
+    $('companyTitle').textContent = settings.company;
+    refresh();
+  }));
+
+  // المشتركون: الأدمن يرى الكل، والكابتن يرى مشتركيه فقط
+  const q = isAdmin ? fs.collection('subs') : fs.collection('subs').where('owner', '==', me.uid);
+  unsubs.push(q.onSnapshot(snap => {
+    subs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    refresh();
+  }));
+
+  if (isAdmin) {
+    unsubs.push(fs.collection('users').onSnapshot(snap => {
+      users = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
+      renderOwnerFilter();
+      if (view === 'settings') renderUsers();
+    }));
+  }
+  showTab('list');
+}
+function refresh() {
+  if (!me) return;
+  if (view === 'list') renderList();
+  else if (view === 'detail') { if (find(currentId)) showDetail(currentId); else showTab('list'); }
+  else if (view === 'debts') renderDebts();
+  else if (view === 'dash') renderDashboard();
+}
+
+// ===== التنقل =====
+function showTab(t) {
+  view = t;
+  ['list','dash','debts','settings'].forEach(x => $('tab-' + x).classList.toggle('active', x === t));
+  $('listView').classList.toggle('hidden', t !== 'list');
+  $('detailView').classList.add('hidden');
+  $('dashView').classList.toggle('hidden', t !== 'dash');
+  $('debtsView').classList.toggle('hidden', t !== 'debts');
+  $('settingsView').classList.toggle('hidden', t !== 'settings');
+  if (t === 'list') renderList();
+  if (t === 'dash') renderDashboard();
+  if (t === 'debts') renderDebts();
+  if (t === 'settings') { loadSettingsForm(); renderUsers(); }
+}
+
+// ===== حفظ في السحابة =====
+const saveSub = s => fs.collection('subs').doc(s.id).set(s);
+const deleteSubDoc = id => fs.collection('subs').doc(id).delete();
+
+// ===== منطق الدفعات والديون =====
+// يطبّق دفعة واحدة على المشترك ويحسب الدين تلقائياً ويسجل الوقت
+function applyPayment(s, P) {
+  const now = nowISO();
+  const by = me.name || me.username;
+  const before = Number(s.debt) || 0;
+  let applied, kind, label;
+  if (before > 0) {
+    // سداد دين: كل دفعة تُسجَّل، والأخيرة تصبح "دفعة نهائية"
+    applied = Math.min(P, before);
+    s.debt = before - applied;
+    s.debtCount = (s.debtCount || 0) + 1;
+    kind = KIND_DEBT;
+    if (s.debt === 0) { label = 'دفعة نهائية'; s.debtPayDate = now; s.debtPayBy = by; }
+    else label = `دفعة ${s.debtCount}`;
+  } else {
+    // دفعة اشتراك: المتبقي من المطلوب يصبح ديناً
+    applied = Math.min(P, Number(s.required) || 0);
+    s.debt = Math.max(0, (Number(s.required) || 0) - applied);
+    kind = KIND_SUB;
+    label = 'دفعة اشتراك';
+    s.lastPayDate = now;
+    if (s.debt > 0) { s.debtDate = now; s.debtBy = by; s.debtPayDate = ''; s.debtPayBy = ''; s.debtCount = 0; }
+  }
+  (s.payments = s.payments || []).push({ date: now, amount: applied, kind, label, debtAfter: s.debt, byName: by, byUid: me.uid });
+}
+function calcLive() {
+  const req = requiredFor($('f_type').value, $('f_amps').value);
+  $('f_req').value = req;
+  if ($('f_paid')) {
+    const paid = Number($('f_paid').value) || 0;
+    $('f_debtLive').textContent = fmt(Math.max(0, req - paid));
+  }
+}
+
+// ===== المشتركون =====
+function subForm(s = null) {
+  const type = s ? s.type : 'عادي';
+  const req = s ? s.required : requiredFor(type, 0);
+  return `
+  <label>اسم المشترك<input id="f_name" value="${esc(s?.name)}"></label>
+  <label>نوع الخدمة
+    <select id="f_type" onchange="calcLive()">
+      <option ${type === 'ذهبي' ? 'selected' : ''}>ذهبي</option>
+      <option ${type !== 'ذهبي' ? 'selected' : ''}>عادي</option>
+    </select>
+  </label>
+  <label>عدد الأمبيرات<input id="f_amps" type="number" value="${esc(s?.amps)}" oninput="calcLive()"></label>
+  <div class="calc">
+    <div><span>المبلغ المطلوب</span><b id="f_reqTxt">${fmt(req)}</b></div>
+  </div>
+  <input id="f_req" type="hidden" value="${req}">
+  <label>العنوان<input id="f_addr" value="${esc(s?.address)}"></label>
+  <label>رقم الموبايل<input id="f_mobile" type="tel" value="${esc(s?.mobile)}"></label>
+  ${dateField('f_subDate', 'تاريخ الاشتراك', s ? formatDateDMY(s.subDate).replace(/^-$/, todayDMY()) : todayDMY())}
+  ${s ? '' : `
+    <label>المبلغ المدفوع (اتركه فارغاً إن لم يدفع شيئاً)<input id="f_paid" type="number" oninput="calcLive()"></label>
+    <div class="calc"><div><span>الدين المتبقي</span><b class="red" id="f_debtLive">${fmt(req)}</b></div></div>`}
+  ${s ? `<div class="calc"><div><span>الدين الحالي</span><b class="red">${fmt(s.debt)}</b></div></div>` : ''}
+  <label>ملاحظات<textarea id="f_notes" rows="2">${esc(s?.notes)}</textarea></label>`;
+}
+// أعيد حساب المبلغ المطلوب عند التغيير لأن الحقول مخفية أحياناً
+function readSubForm(existing) {
+  const type = $('f_type').value;
+  const amps = Number($('f_amps').value) || 0;
+  const subDate = readDate('f_subDate');
+  if (!subDate) return null;
+  return {
+    name: $('f_name').value.trim(),
+    type, amps,
+    required: requiredFor(type, amps),
+    address: $('f_addr').value.trim(),
+    mobile: $('f_mobile').value.trim(),
+    subDate,
+    notes: $('f_notes').value.trim()
+  };
+}
+function addSub() {
+  openModal('مشترك جديد', subForm(), [
+    { text: 'حفظ', cls: 'primary', fn: () => {
+      const d = readSubForm();
+      if (!d) return;
+      if (!d.name) return alert('أدخل اسم المشترك');
+      if (!d.amps) return alert('أدخل عدد الأمبيرات');
+      const paid = Number($('f_paid').value) || 0;
+      if (paid > d.required) return alert('المبلغ المدفوع أكبر من المطلوب');
+      const s = {
+        id: Date.now().toString(),
+        owner: me.uid, ownerName: me.name || me.username,
+        createdBy: me.name || me.username,
+        createdAt: nowISO(),
+        ...d,
+        debt: 0, debtDate: '', debtPayDate: '', debtCount: 0, lastPayDate: '',
+        typeChanges: [], payments: []
+      };
+      if (paid > 0) applyPayment(s, paid);
+      else { s.debt = d.required; s.debtDate = nowISO(); s.debtBy = me.name || me.username; }
+      saveSub(s);
+      closeModal();
+    }},
+    cancelBtn
+  ]);
+}
+function editSub(id) {
+  const s = find(id);
+  openModal('تعديل المشترك', subForm(s), [
+    { text: 'حفظ', cls: 'primary', fn: () => {
+      const d = readSubForm();
+      if (!d) return;
+      if (!d.name) return alert('أدخل اسم المشترك');
+      if (d.type !== s.type) s.typeChanges.push({ date: nowISO(), from: s.type, to: d.type });
+      Object.assign(s, d);
+      saveSub(s); closeModal();
+    }},
+    cancelBtn
+  ]);
+}
+function deleteSub(id) {
+  if (!confirm('حذف هذا المشترك وكل بياناته؟')) return;
+  deleteSubDoc(id); showTab('list');
+}
+function visibleSubs() {
+  const owner = $('ownerFilter') ? $('ownerFilter').value : 'all';
+  return subs.filter(s => owner === 'all' || s.owner === owner);
+}
+function renderOwnerFilter() {
+  const sel = $('ownerFilter');
+  if (!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = '<option value="all">عرض: كل المشتركين</option>' +
+    users.filter(u => u.role !== 'admin')
+      .map(u => `<option value="${u.uid}">عرض: ${esc(u.name)} (${ROLES[u.role]})</option>`).join('');
+  sel.value = cur || 'all';
+}
+function renderList() {
+  const q = $('search').value.trim();
+  const list = visibleSubs()
+    .filter(s => !q || ((s.name || '') + (s.mobile || '') + (s.address || '')).includes(q))
+    .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+  $('subsList').innerHTML = list.map(s => `
+    <div class="card" onclick="showDetail('${s.id}')">
+      <div><b>${esc(s.name)}</b>
+        <span class="tag ${s.type === 'ذهبي' ? 'gold' : ''}">${esc(s.type)}</span>
+        ${me.role === 'admin' ? `<span class="tag">${esc(s.ownerName || '')}</span>` : ''}</div>
+      <small>${esc(s.amps)} أمبير · المطلوب ${fmt(s.required)} · ${esc(s.mobile)}</small>
+      ${s.debt > 0 ? `<div class="red">دين متبقٍ: ${fmt(s.debt)}</div>` : ''}
+    </div>`).join('') || '<p class="muted">لا يوجد مشتركون</p>';
+  $('count').textContent = list.length;
+}
+
+// ===== تفاصيل المشترك =====
+function showDetail(id) {
+  const s = find(id);
+  if (!s) return showTab('list');
+  view = 'detail'; currentId = id;
+  const payments = [...(s.payments || [])];
+  const payRows = payments.map((p, i) => `
+    <tr><td>${i + 1}</td><td>${fmtDT(p.date)}</td><td>${esc(p.label || kindOf(p))}</td>
+    <td>${fmt(p.amount)}</td><td>${fmt(p.debtAfter)}</td><td>${esc(p.byName || '-')}</td></tr>`).join('')
+    || '<tr><td colspan="6">لا توجد دفعات مسجلة</td></tr>';
+  const changes = [...(s.typeChanges || [])].reverse().map(c =>
+    `<li>${fmtDT(c.date)}: من ${esc(c.from)} إلى ${esc(c.to)}</li>`).join('') || '<li>لا يوجد</li>';
+
+  $('detailView').innerHTML = `
+    <div class="box">
+      <h3>${esc(s.name)}</h3>
+      <div class="row"><span>نوع الخدمة</span><span>${esc(s.type)}</span></div>
+      <div class="row"><span>عدد الأمبيرات</span><span>${esc(s.amps)}</span></div>
+      <div class="row"><span>المبلغ المطلوب</span><span>${fmt(s.required)}</span></div>
+      <div class="row"><span>الدين المتبقي</span><span class="${s.debt > 0 ? 'red' : ''}">${fmt(s.debt)}</span></div>
+      <div class="row"><span>تاريخ آخر دفع</span><span>${fmtDT(s.lastPayDate)}</span></div>
+      <div class="row"><span>تاريخ الدين</span><span>${fmtDT(s.debtDate)}</span></div>
+      <div class="row"><span>تاريخ دفع الدين</span><span>${fmtDT(s.debtPayDate)}</span></div>
+      <div class="row"><span>العنوان</span><span>${esc(s.address)}</span></div>
+      <div class="row"><span>رقم الموبايل</span><span>${esc(s.mobile)}</span></div>
+      <div class="row"><span>تاريخ الاشتراك</span><span>${formatDateDMY(s.subDate)}</span></div>
+      <div class="row"><span>المسؤول</span><span>${esc(s.ownerName || '-')}</span></div>
+      <div class="row"><span>سجّل المشترك</span><span>${esc(s.createdBy || '-')}</span></div>
+      <div class="row"><span>سجّل الدين</span><span>${esc(s.debtBy || '-')}</span></div>
+      <div class="row"><span>استلم سداد الدين</span><span>${esc(s.debtPayBy || '-')}</span></div>
+      <div class="row"><span>ملاحظات</span><span>${esc(s.notes) || '-'}</span></div>
+      <div class="actions">
+        <button class="ok" onclick="addPayment('${id}')">+ تسجيل دفعة</button>
+        <button onclick="addDebt('${id}')">+ إضافة دين يدوي</button>
+        <button onclick="changeType('${id}')">تغيير نوع الخدمة</button>
+        <button class="primary" onclick="printInvoice('${id}')">🖨 طباعة فاتورة</button>
+        <button onclick="editSub('${id}')">تعديل</button>
+        <button class="danger" onclick="deleteSub('${id}')">حذف</button>
+      </div>
+    </div>
+    <div class="box">
+      <h3>سجل الدفعات والأقساط</h3>
+      <table>
+        <tr><th>#</th><th>التاريخ والساعة</th><th>الدفعة</th><th>المبلغ</th><th>الدين بعدها</th><th>المستلم</th></tr>
+        ${payRows}
+      </table>
+    </div>
+    <div class="box"><h3>سجل تغيير نوع الخدمة</h3><ul>${changes}</ul></div>
+    <button onclick="showTab('list')">رجوع</button>`;
+
+  ['listView','dashView','debtsView','settingsView'].forEach(v => $(v).classList.add('hidden'));
+  $('detailView').classList.remove('hidden');
+  window.scrollTo(0, 0);
+}
+
+// ===== الدفعات والديون =====
+function addPayment(id) {
+  const s = find(id);
+  const hasDebt = s.debt > 0;
+  const suggested = hasDebt ? s.debt : s.required;
+  openModal('تسجيل دفعة', `
+    <div class="calc">
+      <div><span>المبلغ المطلوب</span><b>${fmt(s.required)}</b></div>
+      <div><span>الدين الحالي</span><b class="red">${fmt(s.debt)}</b></div>
+    </div>
+    <label>المبلغ المدفوع<input id="f_amt" type="number" value="${suggested}"></label>
+    <p class="muted" style="font-size:13px">${hasDebt
+      ? 'يُخصم المبلغ من الدين، وتُسجَّل الدفعة بالوقت الحالي تلقائياً.'
+      : 'إن كان المبلغ أقل من المطلوب يُضاف المتبقي إلى الدين تلقائياً.'}</p>`, [
+    { text: 'تسجيل', cls: 'primary', fn: () => {
+      const P = Number($('f_amt').value) || 0;
+      if (P <= 0) return alert('أدخل مبلغاً صحيحاً');
+      if (!hasDebt && P > s.required) return alert('المبلغ أكبر من المطلوب');
+      applyPayment(s, P);
+      saveSub(s); closeModal();
+    }},
+    cancelBtn
+  ]);
+}
+function addDebt(id) {
+  openModal('إضافة دين يدوي', `<label>مبلغ الدين<input id="f_amt" type="number"></label>`, [
+    { text: 'حفظ', cls: 'primary', fn: () => {
+      const amt = Number($('f_amt').value) || 0;
+      if (amt <= 0) return alert('أدخل مبلغاً صحيحاً');
+      const s = find(id);
+      if (!s.debt) { s.debtDate = nowISO(); s.debtBy = me.name || me.username; s.debtPayDate = ''; s.debtPayBy = ''; s.debtCount = 0; }
+      s.debt = (Number(s.debt) || 0) + amt;
+      saveSub(s); closeModal();
+    }},
+    cancelBtn
+  ]);
+}
+function changeType(id) {
+  const s = find(id);
+  const newType = s.type === 'ذهبي' ? 'عادي' : 'ذهبي';
+  openModal('تغيير نوع الخدمة', `
+    <p>من <b>${esc(s.type)}</b> إلى <b>${newType}</b></p>
+    <div class="calc"><div><span>المبلغ المطلوب الجديد</span><b>${fmt(requiredFor(newType, s.amps))}</b></div></div>
+    <p class="muted" style="font-size:13px">الدين الحالي لا يتغير، ويُسجَّل تاريخ التغيير تلقائياً.</p>`, [
+    { text: 'تأكيد', cls: 'primary', fn: () => {
+      s.typeChanges = s.typeChanges || [];
+      s.typeChanges.push({ date: nowISO(), from: s.type, to: newType });
+      s.type = newType;
+      s.required = requiredFor(newType, s.amps);
+      saveSub(s); closeModal();
+    }},
+    cancelBtn
+  ]);
+}
+
+// ===== الديون =====
+function renderDebts() {
+  const list = visibleSubs().filter(s => s.debt > 0).sort((a, b) => b.debt - a.debt);
+  const total = list.reduce((t, s) => t + s.debt, 0);
+  $('debtsView').innerHTML = `
+    <div class="box"><b>إجمالي الديون: <span class="red">${fmt(total)}</span></b>
+      <span class="muted"> (${list.length} مشترك)</span></div>
+    ${list.map(s => `
+      <div class="card" onclick="showDetail('${s.id}')">
+        <b>${esc(s.name)}</b>
+        <div class="red">الدين المتبقي: ${fmt(s.debt)}</div>
+        <small>تاريخ الدين: ${fmtDT(s.debtDate)}</small>
+      </div>`).join('') || '<p class="muted">لا توجد ديون</p>'}`;
+}
+
+// ===== الداشبورد الشهري =====
+// الشهر المحلي للوقت المحفوظ (ISO)
+const monthOfISO = iso => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+};
+function renderDashboard() {
+  if (!$('dashMonth').value) {
+    const d = new Date();
+    $('dashMonth').value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  }
+  const month = $('dashMonth').value;
+  const list = visibleSubs();
+
+  const rows = ['ذهبي', 'عادي'].map(type => {
+    const group = list.filter(s => s.type === type);
+    const newCount = group.filter(s => (s.subDate || '').slice(0, 7) === month).length;
+    const paidFull = group.filter(s => {
+      const paidInMonth = (s.payments || [])
+        .filter(p => monthOfISO(p.date) === month)
+        .reduce((t, p) => t + (Number(p.amount) || 0), 0);
+      return s.required > 0 && paidInMonth >= s.required;
+    }).length;
+    const debtors = group.filter(s => s.debt > 0);
+    return {
+      type,
+      total: group.length,
+      newCount,
+      paidFull,
+      debtors: debtors.length,
+      debtAmt: debtors.reduce((t, s) => t + s.debt, 0)
+    };
+  });
+  const sum = k => rows.reduce((t, r) => t + r[k], 0);
+
+  $('dashBody').innerHTML = `
+    <div class="box">
+      <h3>المشتركون حسب نوع الخدمة</h3>
+      <table>
+        <tr><th>نوع الخدمة</th><th>عدد المشتركين</th><th>جدد هذا الشهر</th><th>سددوا دفعة كاملة</th><th>المديونون</th><th>مبلغ الديون</th></tr>
+        ${rows.map(r => `<tr><td>${r.type}</td><td>${r.total}</td><td>${r.newCount}</td>
+          <td>${r.paidFull}</td><td>${r.debtors}</td><td class="red">${fmt(r.debtAmt)}</td></tr>`).join('')}
+        <tr><th>الإجمالي</th><th>${sum('total')}</th><th>${sum('newCount')}</th>
+          <th>${sum('paidFull')}</th><th>${sum('debtors')}</th><th class="red">${fmt(sum('debtAmt'))}</th></tr>
+      </table>
+      <p class="muted" style="font-size:12px">"سددوا دفعة كاملة": مجموع دفعاتهم في الشهر المحدد يساوي المبلغ المطلوب أو أكثر.</p>
+    </div>`;
+}
+
+// ===== تصدير CSV (BOM للعربية في Excel) =====
+function csvCell(v) {
+  const s = String(v ?? '');
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function downloadCSV(filename, rows) {
+  const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+const asText = v => v ? `="${String(v).replace(/"/g, '""')}"` : '';
+const ymd = () => new Date().toISOString().slice(0, 10);
+
+function exportSubscribers() {
+  const rows = [['الاسم','نوع الخدمة','عدد الأمبيرات','المبلغ المطلوب','العنوان','رقم الموبايل',
+    'تاريخ الاشتراك','تاريخ آخر دفع','الدين المتبقي','تاريخ الدين','تاريخ دفع الدين','المسؤول','ملاحظات']];
+  visibleSubs().forEach(s => rows.push([
+    s.name, s.type, s.amps, s.required, s.address, asText(s.mobile), formatDateDMY(s.subDate),
+    fmtDT(s.lastPayDate), s.debt, fmtDT(s.debtDate), fmtDT(s.debtPayDate), s.ownerName, s.notes
+  ]));
+  downloadCSV(`generator-subscribers-${ymd()}.csv`, rows);
+}
+function exportInstallments() {
+  const rows = [['الاسم','نوع الخدمة','المسؤول','سجّل المشترك','تاريخ ووقت الدفعة','الدفعة','النوع','المبلغ','الدين بعد الدفعة','المستلم']];
+  visibleSubs().forEach(s => {
+    const payments = s.payments || [];
+    if (!payments.length) {
+      rows.push([s.name, s.type, s.ownerName, s.createdBy, '', 'لا توجد دفعات مسجلة', '', '', s.debt, '']);
+      return;
+    }
+    payments.forEach(p => rows.push([
+      s.name, s.type, s.ownerName, s.createdBy, fmtDT(p.date), p.label || '', kindOf(p), p.amount, p.debtAfter, p.byName || ''
+    ]));
+  });
+  downloadCSV(`generator-installments-${ymd()}.csv`, rows);
+}
+
+// ===== الفاتورة =====
+function printInvoice(id) {
+  const s = find(id);
+  const payments = s.payments || [];
+  const paid = payments.reduce((t, p) => t + Number(p.amount || 0), 0);
+  const rows = payments.length
+    ? payments.map((p, i) => `<tr><td class="c">${i + 1}</td><td class="c">${fmtDT(p.date)}</td>
+        <td class="c">${esc(p.label || kindOf(p))}</td><td class="c">${fmt(p.amount)}</td>
+        <td class="c">${fmt(p.debtAfter)}</td><td class="c">${esc(p.byName || '-')}</td></tr>`).join('')
+    : '<tr><td colspan="6" class="c">لا توجد دفعات مسجلة</td></tr>';
+
+  $('printArea').innerHTML = `
+    <div class="inv">
+      <h2>${esc(settings.company)}</h2>
+      <h3>فاتورة اشتراك</h3>
+      <table>
+        <tr><th>رقم الفاتورة</th><td>INV-${s.id.slice(-6)}</td><th>تاريخ الطباعة</th><td>${fmtDT(nowISO())}</td></tr>
+        <tr><th>اسم المشترك</th><td colspan="3">${esc(s.name)}</td></tr>
+        <tr><th>نوع الخدمة</th><td>${esc(s.type)}</td><th>عدد الأمبيرات</th><td>${esc(s.amps)}</td></tr>
+        <tr><th>العنوان</th><td colspan="3">${esc(s.address)}</td></tr>
+        <tr><th>رقم الموبايل</th><td colspan="3">${esc(s.mobile)}</td></tr>
+      </table>
+      <h3 style="margin-top:14px">جدول الدفعات والأقساط</h3>
+      <table>
+        <tr><th>#</th><th>التاريخ والساعة</th><th>الدفعة</th><th>المبلغ</th><th>الدين بعدها</th><th>المستلم</th></tr>
+        ${rows}
+        <tr><th colspan="3">إجمالي المدفوع</th><th colspan="3">${fmt(paid)}</th></tr>
+      </table>
+      <h3 style="margin-top:14px">الملخص</h3>
+      <table>
+        <tr><th>المبلغ المطلوب (الاشتراك)</th><td class="c">${fmt(s.required)}</td></tr>
+        <tr><th>الديون المتبقية</th><td class="c"><b>${fmt(s.debt)}</b></td></tr>
+        <tr><th>تاريخ آخر دفع</th><td class="c">${fmtDT(s.lastPayDate)}</td></tr>
+      </table>
+      <p style="text-align:center;margin-top:30px">شكراً لتعاملكم معنا</p>
+    </div>`;
+  window.print();
+}
+
+// ===== تغيير كلمة السر (كل مستخدم على حسابه فقط) =====
+function openPasswordModal() {
+  openModal('تغيير كلمة السر', `
+    <label>كلمة السر الحالية<input id="p_old" type="password"></label>
+    <label>كلمة السر الجديدة (6 أحرف على الأقل)<input id="p_new" type="password"></label>
+    <label>تأكيد كلمة السر الجديدة<input id="p_new2" type="password"></label>
+    <p class="err" id="p_err"></p>`, [
+    { text: 'تغيير', cls: 'primary', fn: changeMyPassword },
+    cancelBtn
+  ]);
+}
+async function changeMyPassword() {
+  const oldPw = $('p_old').value, newPw = $('p_new').value, newPw2 = $('p_new2').value;
+  const showErr = m => { $('p_err').textContent = m; };
+  if (!oldPw) return showErr('أدخل كلمة السر الحالية');
+  if (newPw.length < 6) return showErr('كلمة السر الجديدة 6 أحرف على الأقل');
+  if (newPw !== newPw2) return showErr('تأكيد كلمة السر غير متطابق');
+  if (newPw === oldPw) return showErr('كلمة السر الجديدة يجب أن تختلف عن الحالية');
+  const user = auth.currentUser;
+  try {
+    // التحقق من كلمة السر الحالية أولاً
+    const cred = firebase.auth.EmailAuthProvider.credential(user.email, oldPw);
+    await user.reauthenticateWithCredential(cred);
+    await user.updatePassword(newPw);
+    closeModal();
+    alert('تم تغيير كلمة السر بنجاح');
+  } catch (e) {
+    showErr(e.code === 'auth/wrong-password' || e.code === 'auth/invalid-credential'
+      ? 'كلمة السر الحالية غير صحيحة'
+      : 'تعذّر التغيير: ' + e.message);
+  }
+}
+
+// ===== الإعدادات (أدمن) =====
+function loadSettingsForm() {
+  $('s_company').value = settings.company;
+  $('s_gold').value = settings.goldRate;
+  $('s_normal').value = settings.normalRate;
+}
+function saveSettings() {
+  fs.collection('settings').doc('global').set({
+    company: $('s_company').value.trim() || 'مولدة الكهرباء',
+    goldRate: Number($('s_gold').value) || 0,
+    normalRate: Number($('s_normal').value) || 0
+  }, { merge: true }).then(() => alert('تم حفظ الإعدادات'));
+}
+function renderUsers() {
+  $('usersList').innerHTML = users.map(u => `
+    <div class="card" style="cursor:default">
+      <b>${esc(u.name)}</b> <span class="tag">${ROLES[u.role] || u.role}</span>
+      <small>· ${esc(u.username)}</small>
+      ${u.uid === me.uid ? '<small> (أنت)</small>' :
+        (me.role === 'admin' ? `<div class="actions"><button onclick="editUser('${u.uid}')">تعديل الاسم واسم الدخول</button><button class="danger" onclick="deleteUser('${u.uid}')">حذف المستخدم</button></div>` : '')}
+    </div>`).join('') || '<p class="muted">لا يوجد مستخدمون</p>';
+}
+// إنشاء حساب جديد دون تسجيل خروج الأدمن (عبر تطبيق Firebase ثانوي)
+// اسم الدخول بالإنكليزية فقط: حروف إنكليزية وأرقام و _ و . (3 إلى 20 حرفاً)
+const USER_RE = /^[a-z0-9_.]{3,20}$/;
+function cleanUsername(v) {
+  const s = (v || '').trim().toLowerCase();
+  if (!USER_RE.test(s)) {
+    alert('الرجاء ادخال اسم الدخول باللغة الإنكليزية (حروف إنكليزية وأرقام فقط، من 3 إلى 20 حرفاً)');
+    return null;
+  }
+  return s;
+}
+
+async function addUser() {
+  const name = $('nu_name').value.trim();
+  const username = cleanUsername($('nu_user').value);
+  if (!username) return;
+  const pw = $('nu_pw').value;
+  const role = $('nu_role').value;
+  if (!name || pw.length < 6) return alert('أدخل الاسم وكلمة سر 6 أحرف على الأقل');
+  if (users.some(u => u.username === username)) return alert('اسم الدخول مستخدم سابقاً');
+  const sec = firebase.initializeApp(firebaseConfig, 'sec' + Date.now());
+  try {
+    const email = username + DOMAIN;
+    const cred = await sec.auth().createUserWithEmailAndPassword(email, pw);
+    await fs.collection('users').doc(cred.user.uid).set({ username, name, role, email });
+    await fs.collection('usernames').doc(username).set({ email });
+    await sec.auth().signOut();
+    $('nu_name').value = $('nu_user').value = $('nu_pw').value = '';
+    alert('تم إنشاء المستخدم');
+  } catch (e) {
+    alert('تعذّر الإنشاء: ' + (e.code === 'auth/email-already-in-use' ? 'اسم المستخدم مستخدم' : e.message));
+  } finally {
+    await sec.delete();
+  }
+}
+// تعديل الاسم واسم الدخول (للأدمن فقط). كلمة السر لا تتغير.
+function editUser(uid) {
+  if (me.role !== 'admin') return;
+  const u = users.find(x => x.uid === uid);
+  if (!u) return;
+  openModal('تعديل المستخدم', `
+    <label>الاسم (يظهر في البرنامج، ويمكن كتابته بالعربي)<input id="eu_name" value="${esc(u.name)}"></label>
+    <label>اسم الدخول<input id="eu_user" value="${esc(u.username)}" style="direction:ltr;text-align:left"></label>
+    <p style="font-size:13px;color:#c0392b">⚠ الرجاء ادخال اسم الدخول باللغة الإنكليزية (حروف وأرقام فقط)</p>
+    <p class="muted" style="font-size:13px">كلمة السر لا تتغير، ويستخدم المستخدم كلمة سره الحالية.</p>`, [
+    { text: 'حفظ', cls: 'primary', fn: async () => {
+      const name = $('eu_name').value.trim();
+      if (!name) return alert('أدخل الاسم');
+      const username = cleanUsername($('eu_user').value);
+      if (!username) return;
+      if (users.some(x => x.username === username && x.uid !== uid)) return alert('اسم الدخول مستخدم لحساب آخر');
+      const oldName = u.username;
+      const email = u.email || (oldName + DOMAIN);
+      try {
+        await fs.collection('usernames').doc(username).set({ email });
+        if (oldName && oldName !== username) await fs.collection('usernames').doc(oldName).delete();
+        await fs.collection('users').doc(uid).set({ name, username, email }, { merge: true });
+        closeModal();
+        alert('تم حفظ التعديل');
+      } catch (e) {
+        alert('تعذّر الحفظ: ' + e.message);
+      }
+    }},
+    cancelBtn
+  ]);
+}
+
+// حذف المستخدم: يُحذف من قائمة الصلاحيات فيُمنع من الدخول فوراً
+// (حساب الدخول نفسه يُحذف من Firebase Console > Authentication)
+function deleteUser(uid) {
+  if (me.role !== 'admin') return alert('هذه الصلاحية للأدمن فقط');
+  if (uid === me.uid) return alert('لا يمكنك حذف حسابك');
+  const u = users.find(x => x.uid === uid);
+  if (!confirm(`حذف المستخدم "${u ? u.name : ''}"؟ لن يتمكن من الدخول بعد الآن.`)) return;
+  Promise.all([
+    fs.collection('users').doc(uid).delete(),
+    fs.collection('usernames').doc(u.username).delete()
+  ])
+    .then(() => alert('تم حذف المستخدم'))
+    .catch(e => alert('تعذّر الحذف: ' + e.message));
+}
+</script>
+</body>
+</html>

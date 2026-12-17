@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مولدات الكهرباء</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f3a5f">
+<link rel="apple-touch-icon" href="icon-192.png">
+
 <style>
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Tahoma, Arial, sans-serif; background: #f2f4f7; color: #222; font-size: 16px; }
@@ -887,5 +891,6 @@ function deleteUser(uid) {
     .catch(e => alert('تعذّر الحذف: ' + e.message));
 }
 </script>
+<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js");}</script>
 </body>
 </html>
